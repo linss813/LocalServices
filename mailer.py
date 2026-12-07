@@ -23,7 +23,7 @@ class Mailer:
         cfg=read('email.json',{})
         with self.lock:
             return dict(enabled=bool(cfg.get('enabled')),host=cfg.get('host',''),port=cfg.get('port'),recipient=cfg.get('to',''),
-                sender=cfg.get('from',''),encryption=cfg.get('encryption','none'),pending=len(self.state['pending']),
+                sender=cfg.get('from',''),username=cfg.get('username',''),encryption=cfg.get('encryption','none'),pending=len(self.state['pending']),
                 last=self.state.get('last'),sending=self.inflight)
     def enqueue_events(self,events):
         cfg=read('email.json',{})

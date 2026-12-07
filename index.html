@@ -26,6 +26,21 @@
 <section id="alerts" class="view" hidden><div class="section-head"><div><h2>告警中心</h2><p>后台监控 · 触发与恢复分别发送邮件 · 持续超限合并去重</p></div><div class="header-actions"><button id="notification">启用桌面通知</button><button id="openRules" class="primary">设置告警阈值</button></div></div><div id="emailStatus" class="panel"></div><div id="ruleSummary" class="note"></div><div id="alertList"></div></section>
 <details id="notices"><summary>采集范围与权限说明 <span id="noticeCount"></span></summary><div id="noticeBody"></div></details><footer><span>● 控制台仅限本机访问 · 独立代理持续监控</span><span id="updated">等待数据</span></footer>
 </main>
+<dialog id="emailSettings"><form id="emailForm">
+<h2>配置统一告警邮件</h2>
+<label class="check"><input type="checkbox" name="enabled"> 启用邮件告警</label>
+<div class="form-grid">
+<label>SMTP 主机<input name="host" placeholder="smtp.163.com"></label>
+<label>端口<input name="port" type="number" min="1" max="65535"></label>
+<label>加密方式<select name="encryption"><option value="ssl">SSL / TLS</option><option value="starttls">STARTTLS</option><option value="none">无加密</option></select></label>
+<label>SMTP 用户名<input name="username" autocomplete="off"></label>
+<label>发件邮箱<input name="sender" type="email"></label>
+<label>收件邮箱<input name="recipient" type="email"></label>
+</div>
+<label>SMTP 授权码<input name="password" type="password" autocomplete="new-password" placeholder="沿用现有授权码时留空"></label>
+<div id="emailSettingsError" class="message" role="status"></div>
+<div class="panel-head"><button type="button" data-close="emailSettings">取消</button><button class="primary" type="submit">保存邮件配置</button></div>
+</form></dialog>
 <dialog id="add"><form id="create"><h2>注册自定义服务</h2><p>注册后手动启动；默认不启用自启。不要在命令参数中放入密码。</p><div class="form-grid"><label>命令类型<select id="createType"><option value="python">Python 静态 Web 服务</option><option value="vite">Vite Web 服务</option><option value="next">Next.js Web 服务</option><option value="custom">普通自定义命令</option></select></label>
 <label>Web 默认访问范围<select id="createAccess"><option value="lan">局域网（当前私网地址）</option><option value="local">仅本机</option></select></label></div>
 <p id="createAccessInfo"></p><label for="serviceName">服务名称</label><input id="serviceName" name="name" required placeholder="例如：本地开发 API"><label for="serviceCwd">工作目录（绝对路径）</label><input id="serviceCwd" name="cwd" required placeholder="/path/to/project"><label for="serviceCommand">命令参数（JSON 数组）</label><textarea id="serviceCommand" name="command" required placeholder='["/usr/bin/python3", "-m", "http.server", "8000"]'></textarea><p>第一项为可执行文件的绝对路径，不经 Shell 执行。</p><div id="formError" class="message"></div><div class="panel-head"><button type="button" data-close="add">取消</button><button class="primary">注册服务</button></div></form></dialog>

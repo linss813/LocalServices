@@ -1,12 +1,52 @@
 """Evaluate all registered nodes in the console, independently of browser tabs."""
 from concurrent.futures import ThreadPoolExecutor
 import logging
+import re
 import threading
 import time
 
 from mailer import Mailer
 from monitor import Alerts
 from storage import read, write
+
+
+def configure_email(body):
+    previous = read('email.json', {})
+    enabled = body.get('enabled')
+    if not isinstance(enabled, bool):
+        raise ValueError('请选择是否启用邮件告警')
+    if not enabled:
+        write('email.json', dict(previous, enabled=False))
+        return
+    host, port = body.get('host'), body.get('port')
+    encryption = body.get('encryption')
+    if not isinstance(host, str) or not re.fullmatch(r'[A-Za-z0-9.-]{1,253}', host):
+        raise ValueError('请填写 SMTP 主机名，不包含协议或端口')
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError('SMTP 端口必须为 1–65535')
+    if encryption not in ('ssl', 'starttls', 'none'):
+        raise ValueError('请选择连接加密方式')
+    sender, recipient = body.get('sender'), body.get('recipient')
+    for address in (sender, recipient):
+        if not isinstance(address, str) or not re.fullmatch(r'[^\s@,;<>]+@[^\s@,;<>]+', address) or len(address) > 254:
+            raise ValueError('请填写有效的单个发件邮箱和收件邮箱')
+    username = body.get('username') or sender
+    password = body.get('password', '')
+    if not isinstance(username, str) or len(username) > 254 or any(ch in username for ch in '\r\n'):
+        raise ValueError('SMTP 用户名无效')
+    if not isinstance(password, str) or len(password) > 1024:
+        raise ValueError('SMTP 授权码无效')
+    if not password:
+        if (host, port, encryption, username) != tuple(previous.get(k) for k in ('host', 'port', 'encryption', 'username')):
+            raise ValueError('更改 SMTP 连接或账号时，请重新填写授权码')
+        password = previous.get('password')
+    if not password:
+        raise ValueError('请填写 SMTP 授权码')
+    config = dict(previous, enabled=True, host=host, port=port, encryption=encryption,
+                  username=username, password=password, to=recipient, **{'from': sender})
+    if not previous.get('enabled'):
+        config['enabledAt'] = time.time()
+    write('email.json', config)
 
 
 class CentralAlerts:
@@ -111,4 +151,6 @@ class CentralAlerts:
                 write('central-watch.json', self.watch)
             elif path == 'email-test':
                 self.mailer.test()
+            elif path == 'email-config':
+                configure_email(body)
             return {'ok': True}

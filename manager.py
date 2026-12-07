@@ -140,6 +140,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.is_agent() and path=='node-add':return self.reply(200,{'id':self.server.nodes.add(body)})
                 if not self.is_agent() and path=='node-access':self.server.nodes.set_access(body);return self.reply(200,{'ok':True})
                 if not self.is_agent() and path=='node-remove':self.server.nodes.remove(body.get('id'));return self.reply(200,{'ok':True})
+                if path=='email-config' and self.server.central:
+                    return self.reply(200,self.server.central.operate(None,path,body))
                 if path not in ROUTES:return self.reply(404,{'error':'未找到'})
                 ident=parse_qs(parsed.query).get('node',['local'])[0]
                 if self.server.central and path in ('rules','watch','ack','email-test'):
