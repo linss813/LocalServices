@@ -21,9 +21,10 @@ DEFAULT_RULES=dict(cpu=90,memory=90,disk=90,networkMB=100,diskMB=200,serviceMemo
                    sustain=30,diskSustain=120,recoverSustain=60,hysteresis=5,emailInterval=300,exposure=True,firewall=True,watched=[])
 
 class Alerts:
-    def __init__(self):
+    def __init__(self, events_file="alerts.json"):
+        self.events_file=events_file
         self.rules=dict(DEFAULT_RULES,**read('rules.json',{}))
-        self.events=deque(read('alerts.json',[])[-200:],maxlen=200)
+        self.events=deque(read(self.events_file,[])[-200:],maxlen=200)
         self.active={e['key']:e for e in self.events if not e.get('recovered')}
         self.pending={key:time.monotonic() for key in self.active};self.recovery={}
     def configure(self,body):
@@ -42,9 +43,9 @@ class Alerts:
     def acknowledge(self,ident):
         for event in self.events:
             if event['id']==ident:
-                event['acknowledged']=True;write('alerts.json',list(self.events));return
+                event['acknowledged']=True;write(self.events_file,list(self.events));return
         raise ValueError('告警不存在')
-    def evaluate(self,snapshot,now=None,wall=None):
+    def evaluate(self,snapshot,now=None,wall=None,node=None):
         now=time.monotonic() if now is None else now
         wall=time.time() if wall is None else wall
         rules=self.rules;conditions={};observed=set()
@@ -90,6 +91,7 @@ class Alerts:
             if key not in self.active and now-start>=delay:
                 event=dict(id=f'{time.time_ns()}-{len(self.events)}',key=key,title=title,detail=detail,level=level,target=target,
                     time=wall,recovered=None,acknowledged=False)
+                if node is not None:event["node"]=dict(node)
                 self.events.append(event);self.active[key]=event;changed=True
         for key in list(self.pending):
             if key not in observed:self.recovery.pop(key,None)
@@ -104,7 +106,7 @@ class Alerts:
                 self.pending.pop(key,None);self.recovery.pop(key,None)
                 if key in self.active:
                     self.active.pop(key)['recovered']=wall;changed=True
-        if changed:write('alerts.json',list(self.events))
+        if changed:write(self.events_file,list(self.events))
         return sorted(self.events,key=lambda x:x['time'],reverse=True)
 
 def safe_rate(current,previous,elapsed):

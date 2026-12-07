@@ -17,6 +17,7 @@ import catalog
 import web_access
 from monitor import Monitor
 from nodes import Nodes
+from central_alerts import CentralAlerts
 from storage import DATA,read,write,audit
 
 ROOT=Path(__file__).resolve().parent
@@ -121,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
                     result=self.local_status();result['accessContext']=dict(viewerLocal=True,accessHost='');return self.reply(200,result)
                 result=dict(self.server.nodes.status(ident));node=self.server.nodes.resolve(ident)
                 result['accessContext']=dict(viewerLocal=result.get('node',{}).get('id')==read('node.json',{}).get('id'),accessHost=node.get('accessHost',''))
-                return self.reply(200,result)
+                return self.reply(200,self.server.central.decorate(result,ident) if self.server.central else result)
             self.reply(404,{'error':'未找到'})
         except Exception as exc:self.reply(502,{'error':str(exc)})
     def do_POST(self):
@@ -141,7 +142,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.is_agent() and path=='node-remove':self.server.nodes.remove(body.get('id'));return self.reply(200,{'ok':True})
                 if path not in ROUTES:return self.reply(404,{'error':'未找到'})
                 ident=parse_qs(parsed.query).get('node',['local'])[0]
-                if self.is_agent() or ident=='local' and self.server.monitor:
+                if self.server.central and path in ('rules','watch','ack','email-test'):
+                    result=self.server.central.operate(ident,path,body)
+                elif self.is_agent() or ident=='local' and self.server.monitor:
                     result=local_operation(self.server.monitor,path,body,self.server.allow_control)
                 else:result=self.server.nodes.forward(ident,path,body)
             self.reply(200,result)
@@ -187,7 +190,9 @@ def main():
     parser.add_argument('--interval',type=int,default=10);parser.add_argument('--node-name')
     parser.add_argument('--allow-control',action='store_true');parser.add_argument('--tls-cert');parser.add_argument('--tls-key')
     parser.add_argument('--local-agent',help='控制台连接同数据目录中的本机代理，例如 http://127.0.0.1:18767')
+    parser.add_argument('--central-alerts',action='store_true',help='由独立控制台统一处理所有节点告警')
     args=parser.parse_args()
+    if args.central_alerts and args.mode!='console':parser.error('--central-alerts 仅适用于 console 模式')
     if not 5<=args.interval<=300:parser.error('采集间隔应为 5–300 秒')
     try:loopback=ipaddress.ip_address(args.listen).is_loopback
     except ValueError:parser.error('--listen 必须为本机 IP 地址')
@@ -215,11 +220,14 @@ def main():
         if args.mode!='console':parser.error('--local-agent 仅适用于 console 模式')
         if not any(n['url']==args.local_agent.rstrip('/') for n in server.nodes.list()):
             server.nodes.add(dict(name=args.node_name or '本机监控',url=args.local_agent,token=agent_key()))
+    server.central=CentralAlerts(server.nodes,args.interval) if args.central_alerts else None
+    if server.central:server.central.start()
     print(f'Local Services [{args.mode}]: {"https" if args.tls_cert else "http"}://{args.listen}:{server.server_port}',flush=True)
     if args.mode=='agent':print(f'代理令牌文件：{DATA / "agent-token"}（不会在日志或网页回显）',flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:
+        if server.central:server.central.stop.set()
         if server.monitor:server.monitor.close()
         server.server_close()
         if server.monitor_lock:server.monitor_lock.close()
