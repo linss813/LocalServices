@@ -109,7 +109,8 @@ class CentralAlerts:
 
     def events(self):
         return sorted(
-            (e for node in self.nodes.list() for e in self.engine(node['id']).events),
+            (dict(event, consoleNodeId=node['id']) for node in self.nodes.list()
+             for event in self.engine(node['id']).events),
             key=lambda e: e['time'], reverse=True)
 
     def decorate(self, status, ident):
