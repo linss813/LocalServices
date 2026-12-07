@@ -4,6 +4,42 @@
 
 Python 3.9+；唯一第三方运行依赖是 psutil。支持 macOS、Linux、Windows。
 
+## 接入一台被监控机器
+
+在被监控机器的项目目录运行 `agent.py`（默认只读，监听 `127.0.0.1:18767`）：
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python agent.py --node-name my-server
+```
+
+Windows 使用 `.venv\Scripts\python.exe`。启动输出会显示 `agent-token` 文件的完整路径。默认运行 `start.sh` 则会启动单机控制台，端口为 `18765`。
+
+在**运行控制台的服务器**上建立 SSH 转发：
+
+```sh
+ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:28769:127.0.0.1:18767 user@my-server
+```
+
+保持转发运行，在网页「管理节点」中填写：
+
+| 字段 | 填写 |
+| --- | --- |
+| 节点名称 | 自定，例如 `my-server` |
+| 代理地址 | 使用上述转发时填 `http://127.0.0.1:28769`。直连时填控制台能访问、有受信任证书的 HTTPS Agent 地址 |
+| 浏览器访问该节点的 IP / 域名 | 可留空，仅用于服务的网页快捷链接 |
+| 代理令牌 | 被监控机器上 `agent-token` 文件的内容 |
+
+点击「验证并添加节点」。云端工作台中的 `127.0.0.1` 指向云服务器，转发要在该服务器建立。长期运行的部署方式见 [AGENT.md](AGENT.md)。
+
+## 后台运行
+
+- **Linux 被监控端**：用 [systemd 配置](AGENT.md#服务器开机运行linux-systemd-示例)托管 `agent.py`，执行 `sudo systemctl enable --now local-service-agent` 后，退出 SSH 仍会采集，开机自动启动。用 `systemctl status local-service-agent` 查看状态，用 `journalctl -u local-service-agent -f` 查看日志和令牌文件路径。
+- **Linux 工作台**：另建一个 systemd 服务，运行 `manager.py --mode console --port 18765`，设置独立的 `LOCAL_SERVICE_DATA` 目录。若通过 SSH 或 frp 连接节点，也要把转发作为后台服务托管。
+- **macOS**：用 LaunchAgent 托管，在用户登录后启动。在 plist 的 `ProgramArguments` 中使用 Python 和入口文件的绝对路径，并设 `RunAtLoad` 和 `KeepAlive`。代理使用 `agent.py`，单独的工作台使用 `manager.py --mode console`。
+- **Windows**：用任务计划程序定时于登录或开机启动，程序填虚拟环境中的 `python.exe`，参数填 `agent.py` 的绝对路径，起始目录填项目目录。使用固定账户运行，令牌保存在该账户对应的数据目录。
+
 ## 功能
 
 - CPU、内存环图，资源 TOP 排行、历史趋势；每个 PID 只归属一个资源组。
